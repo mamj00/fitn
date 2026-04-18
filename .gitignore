@@ -2,4 +2,9 @@ node_modules
 dist
 .DS_Store
 npm-debug.log*
-
+coolify-*.html
+coolify-*.txt
+coolify-*.js
+github-create-repo.json
+lw-request.json
+lw-response.json
