@@ -1,10 +1,30 @@
 import { plans } from "../data/plans";
 
-export const STORAGE_KEY = "fitn-tracker-v2";
+export const STORAGE_KEY = "fitn-tracker-v3";
+
+const PROFILE_MIGRATIONS = {
+  pareja: "mujer"
+};
+
+function mapProfileKey(profileKey) {
+  return PROFILE_MIGRATIONS[profileKey] ?? profileKey;
+}
+
+function normalizeNumber(value, fallback) {
+  const nextValue = Number(value);
+  return Number.isFinite(nextValue) ? nextValue : fallback;
+}
+
+export function createExerciseConfig(exercise) {
+  return {
+    reps: exercise.reps,
+    startWeightKg: exercise.startWeightKg
+  };
+}
 
 export function createExerciseState(exercise) {
   return {
-    currentWeightKg: exercise.startWeightKg,
+    currentWeightKg: normalizeNumber(exercise.startWeightKg, 0),
     targetRir: 2,
     notes: "",
     sets: Array.from({ length: exercise.sets }, (_, index) => ({
@@ -17,11 +37,33 @@ export function createExerciseState(exercise) {
   };
 }
 
+function createProfileState(athlete) {
+  const exerciseConfigs = {};
+
+  for (const [dayKey, exercises] of Object.entries(athlete.days)) {
+    exerciseConfigs[dayKey] = {};
+
+    for (const exercise of exercises) {
+      exerciseConfigs[dayKey][exercise.id] = createExerciseConfig(exercise);
+    }
+  }
+
+  return {
+    onboardingCompleted: false,
+    selectedDay: "dia1",
+    cardioMode: "cinta",
+    cardioMinutes: 20,
+    exerciseConfigs
+  };
+}
+
 export function createInitialData() {
   const athletes = {};
+  const profiles = {};
 
   for (const [athleteKey, athlete] of Object.entries(plans)) {
     athletes[athleteKey] = { days: {} };
+    profiles[athleteKey] = createProfileState(athlete);
 
     for (const [dayKey, exercises] of Object.entries(athlete.days)) {
       athletes[athleteKey].days[dayKey] = {};
@@ -33,9 +75,38 @@ export function createInitialData() {
   }
 
   return {
+    activeProfile: null,
+    profiles,
     athletes,
     sessions: []
   };
+}
+
+function migrateLegacyShape(parsed) {
+  const next = structuredClone(parsed ?? {});
+
+  if (next.activeProfile) {
+    next.activeProfile = mapProfileKey(next.activeProfile);
+  }
+
+  if (next.athletes?.pareja && !next.athletes.mujer) {
+    next.athletes.mujer = next.athletes.pareja;
+    delete next.athletes.pareja;
+  }
+
+  if (next.profiles?.pareja && !next.profiles.mujer) {
+    next.profiles.mujer = next.profiles.pareja;
+    delete next.profiles.pareja;
+  }
+
+  if (Array.isArray(next.sessions)) {
+    next.sessions = next.sessions.map((session) => ({
+      ...session,
+      athlete: mapProfileKey(session.athlete)
+    }));
+  }
+
+  return next;
 }
 
 export function normalizeDataShape(parsed) {
@@ -43,17 +114,66 @@ export function normalizeDataShape(parsed) {
     return createInitialData();
   }
 
+  const migrated = migrateLegacyShape(parsed);
   const merged = createInitialData();
-  merged.sessions = parsed.sessions.map((session) => ({
-    ...session,
-    performedAt: session.performedAt ?? new Date().toISOString(),
-    dateLabel: session.dateLabel ?? formatTimestamp(session.performedAt ?? new Date())
-  }));
+
+  if (plans[migrated.activeProfile]) {
+    merged.activeProfile = migrated.activeProfile;
+  }
+
+  merged.sessions = migrated.sessions
+    .map((session) => {
+      const athleteKey = mapProfileKey(session.athlete);
+
+      if (!plans[athleteKey]) {
+        return null;
+      }
+
+      const performedAt = session.performedAt ?? new Date().toISOString();
+
+      return {
+        ...session,
+        athlete: athleteKey,
+        performedAt,
+        dateLabel: session.dateLabel ?? formatTimestamp(performedAt),
+        cardioMode: session.cardioMode ?? "cinta",
+        cardioMinutes: normalizeNumber(session.cardioMinutes, 0),
+        cardioTargetMinutes: normalizeNumber(session.cardioTargetMinutes, session.cardioMinutes ?? 0),
+        energyScore: normalizeNumber(session.energyScore, 0),
+        completionPercent: normalizeNumber(session.completionPercent, 0)
+      };
+    })
+    .filter(Boolean);
 
   for (const athleteKey of Object.keys(merged.athletes)) {
+    const storedProfile = migrated.profiles?.[athleteKey];
+
+    if (storedProfile) {
+      merged.profiles[athleteKey] = {
+        ...merged.profiles[athleteKey],
+        onboardingCompleted: Boolean(storedProfile.onboardingCompleted),
+        selectedDay: storedProfile.selectedDay ?? merged.profiles[athleteKey].selectedDay,
+        cardioMode: storedProfile.cardioMode ?? merged.profiles[athleteKey].cardioMode,
+        cardioMinutes: normalizeNumber(storedProfile.cardioMinutes, merged.profiles[athleteKey].cardioMinutes)
+      };
+    }
+
     for (const dayKey of Object.keys(merged.athletes[athleteKey].days)) {
       for (const exerciseId of Object.keys(merged.athletes[athleteKey].days[dayKey])) {
-        const storedExercise = parsed.athletes?.[athleteKey]?.days?.[dayKey]?.[exerciseId];
+        const storedConfig = storedProfile?.exerciseConfigs?.[dayKey]?.[exerciseId];
+
+        if (storedConfig) {
+          merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId] = {
+            ...merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId],
+            reps: storedConfig.reps ?? merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].reps,
+            startWeightKg: normalizeNumber(
+              storedConfig.startWeightKg,
+              merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].startWeightKg
+            )
+          };
+        }
+
+        const storedExercise = migrated.athletes?.[athleteKey]?.days?.[dayKey]?.[exerciseId];
 
         if (!storedExercise) {
           continue;
@@ -61,7 +181,11 @@ export function normalizeDataShape(parsed) {
 
         merged.athletes[athleteKey].days[dayKey][exerciseId] = {
           ...merged.athletes[athleteKey].days[dayKey][exerciseId],
-          ...storedExercise
+          ...storedExercise,
+          currentWeightKg: normalizeNumber(
+            storedExercise.currentWeightKg,
+            merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].startWeightKg
+          )
         };
       }
     }
@@ -88,6 +212,15 @@ export function saveStoredData(data) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
+export function getConfiguredExercises(profileSettings, athleteKey, dayKey) {
+  const baseExercises = plans[athleteKey]?.days?.[dayKey] ?? [];
+
+  return baseExercises.map((exercise) => ({
+    ...exercise,
+    ...profileSettings?.exerciseConfigs?.[dayKey]?.[exercise.id]
+  }));
+}
+
 export function formatTimestamp(date = new Date()) {
   return new Intl.DateTimeFormat("es-ES", {
     dateStyle: "medium",
@@ -96,7 +229,7 @@ export function formatTimestamp(date = new Date()) {
 }
 
 export function parseRepsRange(repText) {
-  const normalized = repText.replace("–", "-").replace("—", "-");
+  const normalized = String(repText).replace("–", "-").replace("—", "-");
   const matches = normalized.match(/\d+/g)?.map(Number) ?? [];
 
   if (matches.length >= 2) {
@@ -122,9 +255,9 @@ export function getProgressionAdvice(exercise, state) {
   const repsRange = parseRepsRange(exercise.reps);
   const completedSets = state.sets.filter((set) => set.completed);
   const allSetsDone = completedSets.length === exercise.sets;
-  const repsValues = completedSets.map((set) => Number(set.reps) || 0);
+  const repsValues = completedSets.map((set) => normalizeNumber(set.reps, 0));
   const rirValues = completedSets
-    .map((set) => Number(set.rir))
+    .map((set) => normalizeNumber(set.rir, Number.NaN))
     .filter((value) => Number.isFinite(value));
   const avgRir = rirValues.length
     ? rirValues.reduce((total, value) => total + value, 0) / rirValues.length
@@ -184,9 +317,9 @@ export function getAthleteInsights(sessions) {
     return Number.isFinite(value) && value >= sevenDaysAgo;
   });
   const energyValues = sessions
-    .map((session) => Number(session.energyScore))
-    .filter((value) => Number.isFinite(value) && value > 0);
-  const totalCardio = sessions.reduce((total, session) => total + (Number(session.cardioMinutes) || 0), 0);
+    .map((session) => normalizeNumber(session.energyScore, 0))
+    .filter((value) => value > 0);
+  const totalCardio = sessions.reduce((total, session) => total + normalizeNumber(session.cardioMinutes, 0), 0);
 
   return {
     totalSessions: sessions.length,
@@ -218,7 +351,7 @@ export function buildPreviousEntryMap(sessions) {
 
 export function exportPayload(data) {
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     data
   };

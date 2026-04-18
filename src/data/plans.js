@@ -1,15 +1,15 @@
 export const plans = {
-  pareja: {
-    slug: "pareja",
-    name: "Pareja",
-    subtitle: "Mujer · 24 años · 165 cm · 100 kg",
-    goal: "Pérdida de grasa, mejora cardiovascular y fuerza básica con máquinas",
-    summary: "Empezamos con una carga conservadora para ganar adherencia, técnica y seguridad.",
-    cardio: "20-30 min al final en bici, elíptica o cinta andando a ritmo cómodo.",
+  mujer: {
+    slug: "mujer",
+    name: "Mujer",
+    subtitle: "24 años · 165 cm · inicio guiado",
+    goal: "Perder grasa, mejorar el cardio y ganar fuerza básica con máquinas.",
+    summary: "La idea es empezar suave, repetir sin miedo y construir constancia desde el móvil.",
+    cardio: "Empieza cada sesión con 20-30 min de cardio suave en cinta, bici o elíptica.",
     days: {
       dia1: [
         {
-          id: "p_prensa",
+          id: "m_prensa",
           name: "Prensa de piernas",
           category: "Pierna",
           sets: 3,
@@ -20,7 +20,7 @@ export const plans = {
           instructions: "Espalda pegada, pies al ancho de caderas, baja con control y sube sin bloquear rodillas."
         },
         {
-          id: "p_legcurl",
+          id: "m_legcurl",
           name: "Leg curl",
           category: "Pierna",
           sets: 2,
@@ -28,10 +28,10 @@ export const plans = {
           startWeightKg: 10,
           microStepKg: 2.5,
           machine: "Máquina de femoral sentado o tumbado con rodillo detrás de los tobillos.",
-          instructions: "Flexiona rodillas sin impulso, mantén la cadera fija y controla la bajada."
+          instructions: "Flexiona las rodillas sin impulso, cadera fija y bajada controlada."
         },
         {
-          id: "p_legext",
+          id: "m_legext",
           name: "Leg extension",
           category: "Pierna",
           sets: 2,
@@ -42,7 +42,7 @@ export const plans = {
           instructions: "Extiende sin golpear arriba y baja en dos segundos."
         },
         {
-          id: "p_jalon",
+          id: "m_jalon",
           name: "Jalón al pecho",
           category: "Espalda",
           sets: 3,
@@ -53,7 +53,7 @@ export const plans = {
           instructions: "Lleva la barra al pecho alto, hombros abajo y torso casi vertical."
         },
         {
-          id: "p_presspecho",
+          id: "m_presspecho",
           name: "Press de pecho en máquina",
           category: "Pecho",
           sets: 2,
@@ -64,7 +64,7 @@ export const plans = {
           instructions: "Empuja sin encoger hombros y vuelve lento hasta un estiramiento cómodo."
         },
         {
-          id: "p_remo",
+          id: "m_remo",
           name: "Remo en máquina",
           category: "Espalda",
           sets: 2,
@@ -75,7 +75,7 @@ export const plans = {
           instructions: "Tira hacia la zona baja del pecho, pecho abierto y sin balancearte."
         },
         {
-          id: "p_gluteo",
+          id: "m_gluteo",
           name: "Máquina de glúteo",
           category: "Glúteo",
           sets: 2,
@@ -86,7 +86,7 @@ export const plans = {
           instructions: "Empuja atrás con recorrido controlado sin arquear la zona lumbar."
         },
         {
-          id: "p_abs",
+          id: "m_abs",
           name: "Abdominal en máquina",
           category: "Core",
           sets: 2,
@@ -99,7 +99,7 @@ export const plans = {
       ],
       dia2: [
         {
-          id: "p2_prensa",
+          id: "m2_prensa",
           name: "Prensa de piernas",
           category: "Pierna",
           sets: 3,
@@ -110,7 +110,7 @@ export const plans = {
           instructions: "Misma técnica del día 1. Si hubo molestia, reduce rango y peso."
         },
         {
-          id: "p2_legcurl",
+          id: "m2_legcurl",
           name: "Leg curl",
           category: "Pierna",
           sets: 2,
@@ -121,7 +121,7 @@ export const plans = {
           instructions: "Prioriza el control y evita acelerar en la subida."
         },
         {
-          id: "p2_jalon",
+          id: "m2_jalon",
           name: "Jalón al pecho",
           category: "Espalda",
           sets: 3,
@@ -132,7 +132,7 @@ export const plans = {
           instructions: "Codos hacia abajo, no tires solo con bíceps."
         },
         {
-          id: "p2_remo",
+          id: "m2_remo",
           name: "Remo en máquina",
           category: "Espalda",
           sets: 2,
@@ -143,7 +143,7 @@ export const plans = {
           instructions: "Busca un segundo de pausa al final del recorrido."
         },
         {
-          id: "p2_hombro",
+          id: "m2_hombro",
           name: "Press de hombros en máquina",
           category: "Hombro",
           sets: 2,
@@ -154,7 +154,7 @@ export const plans = {
           instructions: "Empuja hacia arriba con abdomen firme, sin hiperextender la espalda."
         },
         {
-          id: "p2_pecho",
+          id: "m2_pecho",
           name: "Pec deck o press de pecho",
           category: "Pecho",
           sets: 2,
@@ -165,7 +165,7 @@ export const plans = {
           instructions: "Cierra brazos o empuja sin rebotes y con respiración fluida."
         },
         {
-          id: "p2_abd",
+          id: "m2_abd",
           name: "Abductores",
           category: "Pierna",
           sets: 2,
@@ -176,7 +176,7 @@ export const plans = {
           instructions: "Abre con control y vuelve lento evitando golpear al cerrar."
         },
         {
-          id: "p2_abs",
+          id: "m2_abs",
           name: "Abdominal en máquina",
           category: "Core",
           sets: 2,
@@ -184,7 +184,7 @@ export const plans = {
           startWeightKg: 5,
           microStepKg: 2.5,
           machine: "Máquina de abdomen.",
-          instructions: "Enfócate en contraer el abdomen y no en mover mucho el tronco."
+          instructions: "Concéntrate en contraer el abdomen y no en mover mucho el tronco."
         }
       ]
     }
@@ -192,10 +192,10 @@ export const plans = {
   hombre: {
     slug: "hombre",
     name: "Hombre",
-    subtitle: "Hombre · 25 años · 175 cm · 110 kg",
-    goal: "Pérdida de grasa y mejora de fuerza general con máquinas",
-    summary: "La prioridad es aprender técnica, crear rutina y progresar sin sobrecarga.",
-    cardio: "20-30 min al final en bici, remo suave o cinta con inclinación ligera.",
+    subtitle: "25 años · 175 cm · inicio guiado",
+    goal: "Perder grasa y mejorar la fuerza general con una rutina simple y repetible.",
+    summary: "La prioridad es aprender técnica, crear hábito y progresar sin pasarse de peso.",
+    cardio: "Empieza cada sesión con 20-30 min de bici, remo suave o cinta con inclinación ligera.",
     days: {
       dia1: [
         {
@@ -240,7 +240,7 @@ export const plans = {
           startWeightKg: 17.5,
           microStepKg: 2.5,
           machine: "Polea alta con barra larga.",
-          instructions: "Mantén el pecho arriba y tira al pecho alto, no detrás de la nuca."
+          instructions: "Mantén el pecho arriba y tira al pecho alto, nunca detrás de la nuca."
         },
         {
           id: "h_presspecho",
@@ -262,7 +262,7 @@ export const plans = {
           startWeightKg: 17.5,
           microStepKg: 2.5,
           machine: "Máquina de remo sentado.",
-          instructions: "Lleva codos atrás con una pausa breve al final."
+          instructions: "Lleva los codos atrás con una pausa breve al final."
         },
         {
           id: "h_hombro",
@@ -284,7 +284,7 @@ export const plans = {
           startWeightKg: 7.5,
           microStepKg: 2.5,
           machine: "Máquina de abdomen sentado.",
-          instructions: "Aprieta el abdomen y usa recorrido corto."
+          instructions: "Aprieta el abdomen y usa un recorrido corto."
         }
       ],
       dia2: [
@@ -297,7 +297,7 @@ export const plans = {
           startWeightKg: 40,
           microStepKg: 5,
           machine: "Prensa inclinada u horizontal.",
-          instructions: "Mantén pies estables y evita rebotar abajo."
+          instructions: "Mantén los pies estables y evita rebotar abajo."
         },
         {
           id: "h2_legcurl",
@@ -330,7 +330,7 @@ export const plans = {
           startWeightKg: 17.5,
           microStepKg: 2.5,
           machine: "Remo sentado con agarres.",
-          instructions: "Busca movimiento limpio y una pausa breve al final."
+          instructions: "Busca un movimiento limpio y una pausa breve al final."
         },
         {
           id: "h2_pecho",
@@ -352,7 +352,7 @@ export const plans = {
           startWeightKg: 7.5,
           microStepKg: 2.5,
           machine: "Máquina de hombro sentado.",
-          instructions: "Empuja vertical sin perder postura."
+          instructions: "Empuja vertical sin perder la postura."
         },
         {
           id: "h2_add",

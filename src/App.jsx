@@ -1,121 +1,270 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Layers3, Sparkles } from "lucide-react";
-import { DashboardInsights } from "./components/DashboardInsights";
-import { DataTools } from "./components/DataTools";
-import { ExerciseCard } from "./components/ExerciseCard";
-import { HistoryList } from "./components/HistoryList";
-import { SessionSidebar } from "./components/SessionSidebar";
+import {
+  Activity,
+  ArrowUp,
+  Bike,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Dumbbell,
+  Flame,
+  Footprints,
+  HeartPulse,
+  History,
+  LogOut,
+  Mars,
+  Pause,
+  Play,
+  RotateCcw,
+  Save,
+  Settings2,
+  ShieldCheck,
+  Target,
+  Venus,
+  Waves
+} from "lucide-react";
 import { plans } from "./data/plans";
 import {
   buildPreviousEntryMap,
   createExerciseState,
-  createInitialData,
-  exportPayload,
   formatTimestamp,
   getAthleteInsights,
+  getConfiguredExercises,
   getProgressionAdvice,
   getRangeMidpoint,
   loadStoredData,
-  parseImportedPayload,
   saveStoredData
 } from "./lib/workout";
+
+const cardioOptions = [
+  { id: "cinta", label: "Cinta", description: "Caminata suave o inclinada", icon: Footprints },
+  { id: "bici", label: "Bici", description: "Ritmo comodo y constante", icon: Bike },
+  { id: "eliptica", label: "Eliptica", description: "Impacto bajo y continuo", icon: Activity }
+];
+
+const categoryIcons = {
+  Pierna: Waves,
+  Espalda: Activity,
+  Pecho: HeartPulse,
+  Hombro: ArrowUp,
+  Core: ShieldCheck,
+  "Glúteo": Target
+};
+
+const profileIcons = { mujer: Venus, hombre: Mars };
+const dayLabels = { dia1: "Dia 1", dia2: "Dia 2" };
 
 function cloneData(data) {
   return structuredClone(data);
 }
 
-function downloadJson(filename, payload) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+function getInitialScreen(data) {
+  if (!data.activeProfile) return "access";
+  return data.profiles[data.activeProfile]?.onboardingCompleted ? "session" : "onboarding";
+}
+
+function normalizeMinutes(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return 20;
+  return Math.min(90, Math.max(5, Math.round(numericValue)));
+}
+
+function formatTimer(totalSeconds) {
+  const safe = Math.max(0, totalSeconds);
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function buildDraft(profile) {
+  const exerciseConfigs = {};
+  for (const [dayKey, exercises] of Object.entries(profile.exerciseConfigs)) {
+    exerciseConfigs[dayKey] = {};
+    for (const [exerciseId, config] of Object.entries(exercises)) {
+      exerciseConfigs[dayKey][exerciseId] = {
+        reps: config.reps,
+        startWeightKg: String(config.startWeightKg)
+      };
+    }
+  }
+  return {
+    cardioMode: profile.cardioMode,
+    cardioMinutes: String(profile.cardioMinutes),
+    exerciseConfigs
+  };
+}
+
+function normalizeDraft(draft, athleteKey) {
+  const normalized = {
+    cardioMode: draft.cardioMode,
+    cardioMinutes: normalizeMinutes(draft.cardioMinutes),
+    exerciseConfigs: {}
+  };
+
+  for (const [dayKey, exercises] of Object.entries(plans[athleteKey].days)) {
+    normalized.exerciseConfigs[dayKey] = {};
+    for (const exercise of exercises) {
+      const next = draft.exerciseConfigs?.[dayKey]?.[exercise.id];
+      normalized.exerciseConfigs[dayKey][exercise.id] = {
+        reps: next?.reps?.trim() || exercise.reps,
+        startWeightKg: Math.max(0, Number(next?.startWeightKg ?? exercise.startWeightKg) || exercise.startWeightKg)
+      };
+    }
+  }
+
+  return normalized;
+}
+
+function resetDayState(nextData, athleteKey, dayKey, exercises) {
+  exercises.forEach((exercise) => {
+    nextData.athletes[athleteKey].days[dayKey][exercise.id] = {
+      ...createExerciseState(exercise),
+      updatedAt: formatTimestamp()
+    };
+  });
+}
+
+function initializeProfileState(nextData, athleteKey) {
+  Object.keys(plans[athleteKey].days).forEach((dayKey) => {
+    resetDayState(nextData, athleteKey, dayKey, getConfiguredExercises(nextData.profiles[athleteKey], athleteKey, dayKey));
+  });
+}
+
+function ScreenAccess({ onPick }) {
+  return (
+    <section className="app-stack">
+      <section className="surface hero-card">
+        <div className="hero-topline">
+          <span className="status-pill status-pill-strong">Fitn movil</span>
+          <span className="status-pill">Acceso rapido</span>
+        </div>
+        <h1>Login sin password</h1>
+        <p className="hero-copy">Entras como hombre o mujer, haces onboarding y entrenas con flujo next step.</p>
+      </section>
+
+      <section className="profile-grid">
+        {Object.entries(plans).map(([profileKey, plan]) => {
+          const Icon = profileIcons[profileKey] ?? Dumbbell;
+          return (
+            <article key={profileKey} className="surface profile-card">
+              <div className="profile-icon"><Icon size={22} /></div>
+              <div className="card-copy">
+                <p className="eyebrow">Perfil</p>
+                <h2>{plan.name}</h2>
+                <p>{plan.subtitle}</p>
+                <ul className="inline-list">
+                  <li>{plan.goal}</li>
+                  <li>{plan.cardio}</li>
+                </ul>
+              </div>
+              <button type="button" className="primary-button" onClick={() => onPick(profileKey)}>
+                Entrar como {plan.name.toLowerCase()}
+              </button>
+            </article>
+          );
+        })}
+      </section>
+    </section>
+  );
 }
 
 export default function App() {
   const [data, setData] = useState(() => loadStoredData());
-  const [athleteKey, setAthleteKey] = useState("pareja");
-  const [dayKey, setDayKey] = useState("dia1");
-  const [cardioMinutes, setCardioMinutes] = useState("20");
+  const [screen, setScreen] = useState(() => getInitialScreen(loadStoredData()));
+  const [draft, setDraft] = useState(null);
+  const [draftDayKey, setDraftDayKey] = useState("dia1");
+  const [flowStep, setFlowStep] = useState("cardio");
+  const [exerciseIndex, setExerciseIndex] = useState(0);
   const [energyScore, setEnergyScore] = useState("7");
   const [sessionNotes, setSessionNotes] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
   const [flashMessage, setFlashMessage] = useState("");
+  const [cardio, setCardio] = useState({ modeId: "cinta", minutes: 20, remainingSeconds: 1200, isRunning: false });
+
+  const athleteKey = data.activeProfile;
+  const profile = athleteKey ? data.profiles[athleteKey] : null;
+  const plan = athleteKey ? plans[athleteKey] : null;
+  const ActiveProfileIcon = athleteKey ? profileIcons[athleteKey] ?? Dumbbell : Dumbbell;
+  const dayKey = profile?.selectedDay ?? "dia1";
+
+  useEffect(() => saveStoredData(data), [data]);
 
   useEffect(() => {
-    saveStoredData(data);
-  }, [data]);
-
-  useEffect(() => {
-    if (!flashMessage) {
-      return undefined;
-    }
-
+    if (!flashMessage) return undefined;
     const timeoutId = window.setTimeout(() => setFlashMessage(""), 2800);
     return () => window.clearTimeout(timeoutId);
   }, [flashMessage]);
 
-  const athlete = plans[athleteKey];
-  const exercises = athlete.days[dayKey];
-  const categories = useMemo(() => [...new Set(exercises.map((exercise) => exercise.category))], [exercises]);
+  useEffect(() => {
+    if (!athleteKey || !profile) {
+      setScreen("access");
+      setDraft(null);
+      return;
+    }
+    setDraft(buildDraft(profile));
+    setDraftDayKey(profile.selectedDay ?? "dia1");
+    if (!profile.onboardingCompleted) setScreen("onboarding");
+  }, [athleteKey]);
 
-  const filteredExercises = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLowerCase();
+  useEffect(() => {
+    if (!profile) return;
+    const minutes = normalizeMinutes(profile.cardioMinutes);
+    setCardio({ modeId: profile.cardioMode, minutes, remainingSeconds: minutes * 60, isRunning: false });
+    setFlowStep("cardio");
+    setExerciseIndex(0);
+    setEnergyScore("7");
+    setSessionNotes("");
+  }, [athleteKey, dayKey, profile?.cardioMode, profile?.cardioMinutes]);
 
-    return exercises.filter((exercise) => {
-      const matchesCategory = categoryFilter === "all" || exercise.category === categoryFilter;
-      const matchesSearch =
-        !normalizedSearch ||
-        exercise.name.toLowerCase().includes(normalizedSearch) ||
-        exercise.machine.toLowerCase().includes(normalizedSearch);
+  useEffect(() => {
+    if (!cardio.isRunning) return undefined;
+    const intervalId = window.setInterval(() => {
+      setCardio((current) => {
+        if (!current.isRunning) return current;
+        if (current.remainingSeconds <= 1) return { ...current, remainingSeconds: 0, isRunning: false };
+        return { ...current, remainingSeconds: current.remainingSeconds - 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [cardio.isRunning]);
 
-      return matchesCategory && matchesSearch;
-    });
-  }, [categoryFilter, exercises, searchTerm]);
+  const exercises = useMemo(() => (!athleteKey || !profile ? [] : getConfiguredExercises(profile, athleteKey, dayKey)), [athleteKey, dayKey, profile]);
+  const sessions = useMemo(() => (!athleteKey ? [] : data.sessions.filter((item) => item.athlete === athleteKey).slice().reverse()), [athleteKey, data.sessions]);
+  const metrics = useMemo(() => getAthleteInsights(sessions), [sessions]);
+  const previousEntryMap = useMemo(() => buildPreviousEntryMap(sessions), [sessions]);
 
   const completion = useMemo(() => {
+    if (!athleteKey) return { completed: 0, total: 0, percent: 0 };
     const allSets = exercises.flatMap((exercise) => data.athletes[athleteKey].days[dayKey][exercise.id].sets);
     const completed = allSets.filter((set) => set.completed).length;
-    const total = allSets.length || 1;
-
-    return {
-      completed,
-      total: allSets.length,
-      percent: Math.round((completed / total) * 100)
-    };
+    const total = allSets.length;
+    return { completed, total, percent: total ? Math.round((completed / total) * 100) : 0 };
   }, [athleteKey, data.athletes, dayKey, exercises]);
 
-  const sessionsForAthlete = useMemo(
-    () => data.sessions.filter((session) => session.athlete === athleteKey).slice().reverse(),
-    [athleteKey, data.sessions]
-  );
+  const readyCount = useMemo(() => {
+    if (!athleteKey) return 0;
+    return exercises.filter((exercise) => {
+      const state = data.athletes[athleteKey].days[dayKey][exercise.id];
+      return getProgressionAdvice(exercise, state).tone === "success";
+    }).length;
+  }, [athleteKey, data.athletes, dayKey, exercises]);
 
-  const metrics = useMemo(() => getAthleteInsights(sessionsForAthlete), [sessionsForAthlete]);
-  const previousEntryMap = useMemo(() => buildPreviousEntryMap(sessionsForAthlete), [sessionsForAthlete]);
+  const currentExercise = flowStep === "exercise" ? exercises[exerciseIndex] : null;
+  const currentState = athleteKey && currentExercise ? data.athletes[athleteKey].days[dayKey][currentExercise.id] : null;
+  const totalSteps = exercises.length + 2;
+  const currentStep = flowStep === "cardio" ? 1 : flowStep === "exercise" ? exerciseIndex + 2 : totalSteps;
 
-  const readyExercises = useMemo(
-    () =>
-      exercises
-        .map((exercise) => {
-          const state = data.athletes[athleteKey].days[dayKey][exercise.id];
-          const recommendation = getProgressionAdvice(exercise, state);
-
-          return recommendation.tone === "success"
-            ? {
-                id: exercise.id,
-                name: exercise.name,
-                nextWeightKg: recommendation.nextWeightKg
-              }
-            : null;
-        })
-        .filter(Boolean),
-    [athleteKey, data.athletes, dayKey, exercises]
-  );
+  function openSessionFor(profileKey) {
+    const nextProfile = data.profiles[profileKey];
+    setData((previous) => ({ ...previous, activeProfile: profileKey }));
+    setDraft(buildDraft(nextProfile));
+    setDraftDayKey(nextProfile.selectedDay ?? "dia1");
+    setScreen(nextProfile.onboardingCompleted ? "session" : "onboarding");
+  }
 
   function updateExerciseState(exerciseId, updater) {
+    if (!athleteKey) return;
     setData((previous) => {
       const next = cloneData(previous);
       const state = next.athletes[athleteKey].days[dayKey][exerciseId];
@@ -125,254 +274,140 @@ export default function App() {
     });
   }
 
-  function applyRecommendation(exerciseId, nextWeightKg) {
-    updateExerciseState(exerciseId, (draft) => {
-      draft.currentWeightKg = nextWeightKg;
-    });
-  }
-
-  function prefillExercise(exercise) {
-    updateExerciseState(exercise.id, (draft) => {
-      const targetReps = getRangeMidpoint(exercise.reps);
-
-      draft.sets = draft.sets.map((set) => ({
-        ...set,
-        reps: targetReps,
-        rir: String(draft.targetRir),
-        completed: true
-      }));
-    });
-  }
-
-  function clearExercise(exercise) {
-    updateExerciseState(exercise.id, (draft) => {
-      const freshState = createExerciseState(exercise);
-      draft.notes = "";
-      draft.sets = freshState.sets;
-    });
-  }
-
-  function resetDay() {
+  function saveOnboarding() {
+    if (!athleteKey || !draft) return;
+    const normalizedDraft = normalizeDraft(draft, athleteKey);
     setData((previous) => {
       const next = cloneData(previous);
-
-      exercises.forEach((exercise) => {
-        const currentState = next.athletes[athleteKey].days[dayKey][exercise.id];
-        const freshState = createExerciseState(exercise);
-
-        next.athletes[athleteKey].days[dayKey][exercise.id] = {
-          ...currentState,
-          notes: "",
-          sets: freshState.sets,
-          updatedAt: formatTimestamp()
-        };
-      });
-
+      const nextProfile = next.profiles[athleteKey];
+      const isFirstTime = !nextProfile.onboardingCompleted;
+      nextProfile.onboardingCompleted = true;
+      nextProfile.selectedDay = draftDayKey;
+      nextProfile.cardioMode = normalizedDraft.cardioMode;
+      nextProfile.cardioMinutes = normalizedDraft.cardioMinutes;
+      nextProfile.exerciseConfigs = normalizedDraft.exerciseConfigs;
+      if (isFirstTime) initializeProfileState(next, athleteKey);
       return next;
     });
-
-    setFlashMessage("Registro del día reiniciado.");
+    setScreen("session");
+    setFlashMessage("Onboarding guardado.");
   }
 
   function saveSession() {
-    if (completion.completed === 0) {
-      setFlashMessage("Marca al menos una serie antes de guardar la sesión.");
+    if (!athleteKey || completion.completed === 0) {
+      setFlashMessage("Marca al menos una serie antes de guardar.");
       return;
     }
-
     const performedAt = new Date().toISOString();
-    const payload = exercises.map((exercise) => {
-      const state = data.athletes[athleteKey].days[dayKey][exercise.id];
-      const recommendation = getProgressionAdvice(exercise, state);
-
-      return {
-        exerciseId: exercise.id,
-        exerciseName: exercise.name,
-        category: exercise.category,
-        currentWeightKg: state.currentWeightKg,
-        recommendedNextWeightKg: recommendation.nextWeightKg,
-        advice: recommendation.label,
-        reason: recommendation.reason,
-        notes: state.notes,
-        sets: state.sets
-      };
+    const cardioMinutesDone = Math.round((cardio.minutes * 60 - cardio.remainingSeconds) / 60);
+    setData((previous) => {
+      const next = cloneData(previous);
+      next.sessions.push({
+        id: crypto.randomUUID(),
+        athlete: athleteKey,
+        day: dayKey,
+        performedAt,
+        dateLabel: formatTimestamp(performedAt),
+        cardioMode: cardio.modeId,
+        cardioMinutes: cardioMinutesDone,
+        cardioTargetMinutes: cardio.minutes,
+        energyScore: Number(energyScore) || 0,
+        sessionNotes,
+        completionPercent: completion.percent,
+        exercises: exercises.map((exercise) => {
+          const state = next.athletes[athleteKey].days[dayKey][exercise.id];
+          const recommendation = getProgressionAdvice(exercise, state);
+          return {
+            exerciseId: exercise.id,
+            exerciseName: exercise.name,
+            currentWeightKg: state.currentWeightKg,
+            recommendedNextWeightKg: recommendation.nextWeightKg,
+            advice: recommendation.label,
+            category: exercise.category,
+            notes: state.notes,
+            sets: state.sets
+          };
+        })
+      });
+      resetDayState(next, athleteKey, dayKey, exercises);
+      return next;
     });
-
-    setData((previous) => ({
-      ...previous,
-      sessions: [
-        ...previous.sessions,
-        {
-          id: crypto.randomUUID(),
-          athlete: athleteKey,
-          day: dayKey,
-          performedAt,
-          dateLabel: formatTimestamp(performedAt),
-          cardioMinutes: Number(cardioMinutes) || 0,
-          energyScore: Number(energyScore) || null,
-          sessionNotes,
-          completionPercent: completion.percent,
-          exercises: payload
-        }
-      ]
-    }));
-
-    setSessionNotes("");
-    setFlashMessage("Sesión guardada en local.");
-  }
-
-  function exportData() {
-    const filename = `fitn-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    downloadJson(filename, exportPayload(data));
-    setFlashMessage("Backup exportado.");
-  }
-
-  async function importData(event) {
-    const file = event.target.files?.[0];
-
-    if (!file) {
-      return;
-    }
-
-    try {
-      const text = await file.text();
-      const parsed = parseImportedPayload(text);
-      setData(parsed);
-      setFlashMessage("Backup importado correctamente.");
-    } catch {
-      setFlashMessage("No se pudo importar el archivo.");
-    } finally {
-      event.target.value = "";
-    }
+    setFlashMessage("Sesion guardada.");
   }
 
   function clearHistory() {
-    if (!window.confirm("Esto vaciará el historial guardado en este dispositivo. ¿Continuar?")) {
-      return;
-    }
-
-    setData((previous) => ({
-      ...previous,
-      sessions: []
-    }));
+    if (!athleteKey) return;
+    if (!window.confirm("Se borrara el historial local. Continuar?")) return;
+    setData((previous) => ({ ...previous, sessions: previous.sessions.filter((item) => item.athlete !== athleteKey) }));
     setFlashMessage("Historial eliminado.");
   }
 
-  function resetAllData() {
-    if (!window.confirm("Esto reiniciará ejercicios, sesiones y notas locales. ¿Continuar?")) {
-      return;
-    }
-
-    setData(createInitialData());
-    setFlashMessage("Datos locales reiniciados.");
+  function resetDay() {
+    if (!athleteKey) return;
+    if (!window.confirm("Se reiniciara el dia actual. Continuar?")) return;
+    setData((previous) => {
+      const next = cloneData(previous);
+      resetDayState(next, athleteKey, dayKey, exercises);
+      return next;
+    });
+    setFlashMessage("Dia reiniciado.");
   }
+
+  const stepTitle = flowStep === "cardio" ? "Cardio primero" : flowStep === "exercise" ? `Ejercicio ${exerciseIndex + 1}` : "Cerrar y guardar";
 
   return (
     <div className="app-shell">
-      <div className="background-orb orb-a" />
-      <div className="background-orb orb-b" />
+      <div className="app-glow glow-one" />
+      <div className="app-glow glow-two" />
+      <main className="mobile-shell">
+        {screen === "access" ? <ScreenAccess onPick={openSessionFor} /> : null}
 
-      <main className="layout">
-        <SessionSidebar
-          athlete={athlete}
-          athleteKey={athleteKey}
-          dayKey={dayKey}
-          completion={completion}
-          sessionsForAthlete={sessionsForAthlete}
-          cardioMinutes={cardioMinutes}
-          energyScore={energyScore}
-          sessionNotes={sessionNotes}
-          searchTerm={searchTerm}
-          categoryFilter={categoryFilter}
-          categories={categories}
-          onSearchChange={setSearchTerm}
-          onCategoryChange={setCategoryFilter}
-          onSelectAthlete={setAthleteKey}
-          onSelectDay={setDayKey}
-          onCardioChange={setCardioMinutes}
-          onEnergyChange={setEnergyScore}
-          onNotesChange={setSessionNotes}
-          onSaveSession={saveSession}
-          onResetDay={resetDay}
-        />
-
-        <section className="content-stack">
-          <section className="surface banner-surface">
-            <div className="banner-copy">
-              <div className="hero-topline">
-                <span className="pill">
-                  <Sparkles size={14} />
-                  Progresión automática
-                </span>
-                <span className="pill pill-muted">
-                  <Layers3 size={14} />
-                  Flujo mejorado
-                </span>
-              </div>
-
-              <h2>{athlete.name} · {athlete.subtitle}</h2>
-              <p>
-                Cada ejercicio registra peso, series, repeticiones y RIR para sugerir la siguiente carga, mostrar la última referencia y acelerar el trabajo diario.
-              </p>
-            </div>
-
-            <div className="banner-right">
-              <div className="banner-metric">
-                <Activity size={18} />
-                <div>
-                  <strong>{filteredExercises.length} ejercicios visibles</strong>
-                  <span>{dayKey === "dia1" ? "Bloque principal" : "Bloque complementario"}</span>
-                </div>
-              </div>
-
-              {flashMessage ? <div className="save-toast">{flashMessage}</div> : null}
-            </div>
+        {screen === "onboarding" && plan && draft ? (
+          <section className="app-stack">
+            <section className="surface hero-card compact-hero">
+              <div className="hero-topline"><span className="status-pill status-pill-strong">Onboarding</span><span className="status-pill">{profile?.onboardingCompleted ? "Editar base" : "Primera vez"}</span></div>
+              <h1>Ajusta reps y peso inicial</h1>
+              <p className="hero-copy">Deja el cardio y las referencias de salida listos antes de entrenar.</p>
+            </section>
+            <section className="surface">
+              <div className="section-head"><h2>Cardio por defecto</h2><p>Siempre sera el primer paso.</p></div>
+              <div className="choice-grid">{cardioOptions.map((option) => { const Icon = option.icon; return <button key={option.id} type="button" className={draft.cardioMode === option.id ? "choice-card active" : "choice-card"} onClick={() => setDraft((current) => ({ ...current, cardioMode: option.id }))}><Icon size={18} /><strong>{option.label}</strong><span>{option.description}</span></button>; })}</div>
+              <div className="minutes-row">{[20, 25, 30].map((minutes) => <button key={minutes} type="button" className={Number(draft.cardioMinutes) === minutes ? "chip-button active" : "chip-button"} onClick={() => setDraft((current) => ({ ...current, cardioMinutes: String(minutes) }))}>{minutes} min</button>)}<label className="field"><span>Otro valor</span><input type="number" min="5" max="90" value={draft.cardioMinutes} onChange={(event) => setDraft((current) => ({ ...current, cardioMinutes: event.target.value }))} /></label></div>
+            </section>
+            <section className="surface">
+              <div className="section-head"><h2>Referencias base</h2><p>Edita ambos dias desde el movil.</p></div>
+              <div className="day-switcher">{Object.keys(plan.days).map((itemDayKey) => <button key={itemDayKey} type="button" className={draftDayKey === itemDayKey ? "day-button active" : "day-button"} onClick={() => setDraftDayKey(itemDayKey)}>{dayLabels[itemDayKey]}</button>)}</div>
+              <div className="onboarding-list">{plan.days[draftDayKey].map((exercise) => { const config = draft.exerciseConfigs[draftDayKey][exercise.id]; return <article key={exercise.id} className="onboarding-row"><div className="card-copy"><strong>{exercise.name}</strong><span>{exercise.machine}</span></div><div className="field-grid field-grid-tight"><label className="field"><span>Reps</span><input type="text" value={config.reps} onChange={(event) => setDraft((current) => ({ ...current, exerciseConfigs: { ...current.exerciseConfigs, [draftDayKey]: { ...current.exerciseConfigs[draftDayKey], [exercise.id]: { ...current.exerciseConfigs[draftDayKey][exercise.id], reps: event.target.value } } } }))} /></label><label className="field"><span>Peso inicial</span><input type="number" min="0" step="2.5" value={config.startWeightKg} onChange={(event) => setDraft((current) => ({ ...current, exerciseConfigs: { ...current.exerciseConfigs, [draftDayKey]: { ...current.exerciseConfigs[draftDayKey], [exercise.id]: { ...current.exerciseConfigs[draftDayKey][exercise.id], startWeightKg: event.target.value } } } }))} /></label></div></article>; })}</div>
+            </section>
+            <div className="step-actions"><button type="button" className="ghost-button" onClick={() => setScreen(profile?.onboardingCompleted ? "session" : "access")}><ChevronLeft size={18} />Volver</button><button type="button" className="primary-button" onClick={saveOnboarding}><Save size={18} />Guardar onboarding</button></div>
           </section>
+        ) : null}
 
-          <DashboardInsights
-            metrics={metrics}
-            readyExercises={readyExercises}
-            filteredCount={filteredExercises.length}
-            totalExercises={exercises.length}
-          />
-
-          <section className="exercise-stack">
-            {filteredExercises.length === 0 ? (
-              <section className="surface">
-                <div className="empty-state">
-                  <strong>No hay ejercicios que coincidan con el filtro.</strong>
-                  <p>Prueba con otra búsqueda o vuelve a la categoría “Todas”.</p>
-                </div>
-              </section>
-            ) : (
-              filteredExercises.map((exercise) => {
-                const state = data.athletes[athleteKey].days[dayKey][exercise.id];
-
-                return (
-                  <ExerciseCard
-                    key={exercise.id}
-                    exercise={exercise}
-                    state={state}
-                    previousEntry={previousEntryMap[exercise.id]}
-                    onUpdateExercise={(updater) => updateExerciseState(exercise.id, updater)}
-                    onApplyRecommendation={(nextWeightKg) => applyRecommendation(exercise.id, nextWeightKg)}
-                    onPrefillExercise={() => prefillExercise(exercise)}
-                    onClearExercise={() => clearExercise(exercise)}
-                  />
-                );
-              })
-            )}
+        {screen === "session" && plan && profile ? (
+          <section className="app-stack">
+            <section className="surface hero-card compact-hero">
+              <div className="header-row"><div className="profile-badge"><ActiveProfileIcon size={18} /><span>{plan.name}</span></div><button type="button" className="ghost-button small-button" onClick={() => { setData((previous) => ({ ...previous, activeProfile: null })); setScreen("access"); }}><LogOut size={16} />Cambiar</button></div>
+              <h1>{plan.goal}</h1>
+              <p className="hero-copy">{plan.summary}</p>
+              <div className="toolbar-row"><button type="button" className="secondary-button small-button" onClick={() => { setDraft(buildDraft(profile)); setDraftDayKey(dayKey); setScreen("onboarding"); }}><Settings2 size={16} />Ajustes base</button><button type="button" className="secondary-button small-button" onClick={() => setScreen("history")}><History size={16} />Historial</button></div>
+            </section>
+            <section className="overview-grid"><article className="surface metric-card"><p className="eyebrow">Hoy</p><strong>{completion.percent}%</strong><span>{completion.completed} de {completion.total} series</span></article><article className="surface metric-card"><p className="eyebrow">Cardio</p><strong>{metrics.totalCardio} min</strong><span>{metrics.totalSessions} sesiones</span></article><article className="surface metric-card"><p className="eyebrow">Progreso</p><strong>{readyCount}</strong><span>listas para subir</span></article></section>
+            <section className="surface"><div className="section-head section-head-inline"><div><h2>{stepTitle}</h2><p>Paso {currentStep} de {totalSteps}</p></div><strong>{Math.round((currentStep / totalSteps) * 100)}%</strong></div><div className="progress-bar"><span style={{ width: `${Math.round((currentStep / totalSteps) * 100)}%` }} /></div><div className="day-switcher">{Object.keys(plan.days).map((itemDayKey) => <button key={itemDayKey} type="button" className={dayKey === itemDayKey ? "day-button active" : "day-button"} onClick={() => setData((previous) => { const next = cloneData(previous); next.profiles[athleteKey].selectedDay = itemDayKey; return next; })}>{dayLabels[itemDayKey]}</button>)}</div></section>
+            {flowStep === "cardio" ? <section className="surface session-card"><div className="session-head"><div><p className="eyebrow">Paso 1</p><h2>Primero cardio</h2></div><div className="icon-pill">{(() => { const active = cardioOptions.find((item) => item.id === cardio.modeId) ?? cardioOptions[0]; const Icon = active.icon; return <><Icon size={18} /><span>{active.label}</span></>; })()}</div></div><div className="choice-grid">{cardioOptions.map((option) => { const Icon = option.icon; return <button key={option.id} type="button" className={cardio.modeId === option.id ? "choice-card active" : "choice-card"} onClick={() => setCardio((current) => ({ ...current, modeId: option.id, isRunning: false }))}><Icon size={18} /><strong>{option.label}</strong><span>{option.description}</span></button>; })}</div><div className="minutes-row">{[20, 25, 30].map((minutes) => <button key={minutes} type="button" className={cardio.minutes === minutes ? "chip-button active" : "chip-button"} onClick={() => setCardio((current) => ({ ...current, minutes, remainingSeconds: minutes * 60, isRunning: false }))}>{minutes} min</button>)}</div><div className="timer-shell"><Clock3 size={18} /><strong>{formatTimer(cardio.remainingSeconds)}</strong><span>{formatTimer(cardio.minutes * 60 - cardio.remainingSeconds)} completados</span></div><div className="step-actions"><button type="button" className="secondary-button" onClick={() => setCardio((current) => ({ ...current, isRunning: !current.isRunning }))}>{cardio.isRunning ? <Pause size={18} /> : <Play size={18} />}{cardio.isRunning ? "Pausar" : "Iniciar"}</button><button type="button" className="ghost-button" onClick={() => setCardio((current) => ({ ...current, remainingSeconds: current.minutes * 60, isRunning: false }))}><RotateCcw size={18} />Reiniciar</button><button type="button" className="primary-button" onClick={() => { setFlowStep("exercise"); setExerciseIndex(0); }}>Siguiente paso<ChevronRight size={18} /></button></div></section> : null}
+            {flowStep === "exercise" && currentExercise && currentState ? <section className="surface session-card"><div className="session-head"><div><p className="eyebrow">Fuerza</p><h2>{currentExercise.name}</h2></div><div className="icon-pill">{(() => { const Icon = categoryIcons[currentExercise.category] ?? Dumbbell; return <><Icon size={18} /><span>{exerciseIndex + 1} / {exercises.length}</span></>; })()}</div></div><div className="pill-row"><span className="status-pill status-pill-strong">{currentExercise.category}</span><span className="status-pill">{currentExercise.sets} series</span><span className="status-pill">{currentExercise.reps} reps</span><span className="status-pill">{currentState.sets.filter((set) => set.completed).length} hechas</span></div><div className="detail-grid"><article className="detail-card"><p className="eyebrow">Maquina</p><strong>{currentExercise.machine}</strong></article><article className="detail-card"><p className="eyebrow">Como hacerlo</p><strong>{currentExercise.instructions}</strong></article></div>{previousEntryMap[currentExercise.id] ? <article className="detail-card detail-card-muted"><p className="eyebrow">Ultima referencia</p><strong>{previousEntryMap[currentExercise.id].dateLabel} · {previousEntryMap[currentExercise.id].currentWeightKg} kg · sugerido {previousEntryMap[currentExercise.id].recommendedNextWeightKg} kg</strong></article> : null}<div className="field-grid"><label className="field"><span>Peso actual</span><input type="number" min="0" step="2.5" value={currentState.currentWeightKg} onChange={(event) => updateExerciseState(currentExercise.id, (draftState) => { draftState.currentWeightKg = Number(event.target.value || 0); })} /></label><label className="field"><span>Nota</span><input type="text" value={currentState.notes} placeholder="Ej. bajar ritmo o subir asiento" onChange={(event) => updateExerciseState(currentExercise.id, (draftState) => { draftState.notes = event.target.value; })} /></label></div><div className="toolbar-row"><button type="button" className="secondary-button small-button" onClick={() => updateExerciseState(currentExercise.id, (draftState) => { const targetReps = getRangeMidpoint(currentExercise.reps); draftState.sets = draftState.sets.map((set) => ({ ...set, reps: String(targetReps), rir: String(draftState.targetRir), completed: true })); })}>Objetivo rapido</button><button type="button" className="ghost-button small-button" onClick={() => updateExerciseState(currentExercise.id, (draftState) => { const fresh = createExerciseState(currentExercise); draftState.currentWeightKg = fresh.currentWeightKg; draftState.notes = ""; draftState.sets = fresh.sets; })}>Limpiar</button></div><div className="set-list">{currentState.sets.map((set, index) => <article key={set.setNumber} className="set-card"><div className="set-head"><strong>Serie {set.setNumber}</strong><label className="checkbox-row"><input type="checkbox" checked={set.completed} onChange={(event) => updateExerciseState(currentExercise.id, (draftState) => { draftState.sets[index].completed = event.target.checked; })} /><span>Hecha</span></label></div><div className="field-grid field-grid-tight"><label className="field"><span>Reps</span><input type="number" value={set.reps} onChange={(event) => updateExerciseState(currentExercise.id, (draftState) => { draftState.sets[index].reps = event.target.value; })} /></label><label className="field"><span>RIR</span><input type="number" value={set.rir} onChange={(event) => updateExerciseState(currentExercise.id, (draftState) => { draftState.sets[index].rir = event.target.value; })} /></label></div></article>)}</div>{(() => { const recommendation = getProgressionAdvice(currentExercise, currentState); return <article className={`coach-card coach-card-${recommendation.tone}`}><div><p className="eyebrow">Siguiente carga</p><h3>{recommendation.label}</h3><p className="hero-copy">{recommendation.reason}</p></div><div className="coach-side"><strong>{recommendation.nextWeightKg} kg</strong><button type="button" className="secondary-button small-button" onClick={() => updateExerciseState(currentExercise.id, (draftState) => { draftState.currentWeightKg = recommendation.nextWeightKg; })}>Aplicar</button></div></article>; })()}<div className="step-actions"><button type="button" className="ghost-button" onClick={() => { if (exerciseIndex === 0) setFlowStep("cardio"); else setExerciseIndex((current) => current - 1); }}><ChevronLeft size={18} />Anterior</button><button type="button" className="primary-button" onClick={() => { if (exerciseIndex === exercises.length - 1) setFlowStep("summary"); else setExerciseIndex((current) => current + 1); }}>{exerciseIndex === exercises.length - 1 ? "Ir al cierre" : "Siguiente ejercicio"}<ChevronRight size={18} /></button></div></section> : null}
+            {flowStep === "summary" ? <section className="surface session-card"><div className="session-head"><div><p className="eyebrow">Final</p><h2>Guarda la sesion</h2></div><div className="icon-pill"><CheckCircle2 size={18} /><span>Resumen</span></div></div><div className="detail-grid"><article className="detail-card"><p className="eyebrow">Series</p><strong>{completion.completed} de {completion.total}</strong></article><article className="detail-card"><p className="eyebrow">Cardio hecho</p><strong>{formatTimer(cardio.minutes * 60 - cardio.remainingSeconds)}</strong></article></div><div className="section-head"><h2>Energia</h2><p>Marca rapido como te has sentido hoy.</p></div><div className="energy-row">{Array.from({ length: 10 }, (_, index) => { const value = String(index + 1); return <button key={value} type="button" className={energyScore === value ? "energy-chip active" : "energy-chip"} onClick={() => setEnergyScore(value)}>{value}</button>; })}</div><label className="field"><span>Notas de sesion</span><textarea value={sessionNotes} placeholder="Ej. cardio comodo y prensa muy bien" onChange={(event) => setSessionNotes(event.target.value)} /></label><div className="step-actions"><button type="button" className="ghost-button" onClick={() => setFlowStep("exercise")}><ChevronLeft size={18} />Volver</button><button type="button" className="secondary-button" onClick={resetDay}><RotateCcw size={18} />Reiniciar dia</button><button type="button" className="primary-button" onClick={saveSession}><Save size={18} />Guardar sesion</button></div></section> : null}
           </section>
+        ) : null}
 
-          <DataTools
-            onExport={exportData}
-            onImport={importData}
-            onClearHistory={clearHistory}
-            onResetAll={resetAllData}
-          />
+        {screen === "history" && plan ? (
+          <section className="app-stack">
+            <section className="surface hero-card compact-hero"><div className="header-row"><div className="profile-badge"><ActiveProfileIcon size={18} /><span>{plan.name}</span></div><button type="button" className="ghost-button small-button" onClick={() => setScreen("session")}><ChevronLeft size={16} />Volver</button></div><h1>Historial y constancia</h1><p className="hero-copy">Aqui ves cardio, energia y sesiones guardadas desde el movil.</p></section>
+            <section className="overview-grid"><article className="surface metric-card"><p className="eyebrow">Sesiones</p><strong>{metrics.totalSessions}</strong><span>guardadas</span></article><article className="surface metric-card"><p className="eyebrow">Ultimos 7 dias</p><strong>{metrics.sessionsLast7Days}</strong><span>entrenamientos</span></article><article className="surface metric-card"><p className="eyebrow">Energia media</p><strong>{metrics.averageEnergy}</strong><span>sobre 10</span></article></section>
+            <section className="surface"><div className="section-head section-head-inline"><div><h2>Sesiones guardadas</h2><p>De mas reciente a mas antigua.</p></div><button type="button" className="ghost-button small-button" onClick={clearHistory}>Borrar historial</button></div><div className="history-list">{sessions.length === 0 ? <article className="empty-card"><strong>Aun no hay sesiones guardadas.</strong><p>Cuando cierres la primera, aparecera aqui.</p></article> : sessions.map((session) => <article key={session.id} className="history-card"><div className="history-head"><div><strong>{session.dateLabel}</strong><span>{dayLabels[session.day] ?? session.day}</span></div><span className="status-pill">{session.completionPercent}%</span></div><div className="history-meta"><span><CalendarDays size={14} /> {session.cardioMinutes} min</span><span><Flame size={14} /> energia {session.energyScore || "—"}/10</span><span><Clock3 size={14} /> {session.cardioMode}</span></div>{session.sessionNotes ? <p className="history-note">{session.sessionNotes}</p> : null}<div className="history-exercise-list">{session.exercises.slice(0, 4).map((exercise) => <div key={exercise.exerciseId} className="history-exercise"><strong>{exercise.exerciseName}</strong><span>{exercise.currentWeightKg} kg · {exercise.advice}</span></div>)}</div></article>)}</div></section>
+          </section>
+        ) : null}
 
-          <HistoryList athlete={athlete} sessions={sessionsForAthlete} />
-        </section>
+        {flashMessage ? <div className="toast">{flashMessage}</div> : null}
       </main>
     </div>
   );
