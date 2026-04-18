@@ -1,0 +1,20 @@
+{
+    "components":  [
+                       {
+                           "snapshot":  "{\"data\":{\"type\":null,\"project\":[null,{\"class\":\"App\\\\Models\\\\Project\",\"key\":5,\"s\":\"mdl\"}]},\"memo\":{\"id\":\"KXfOrnvHAsqef9b12YVP\",\"name\":\"project.resource.create\",\"path\":\"project\\/fuvipx5aneu8gmlppov4k1kl\\/environment\\/qwae47wxezvx68mif7pu2tj0\\/new\",\"method\":\"GET\",\"release\":\"a-a-a\",\"children\":{\"lw-3945536476-6\":[\"div\",\"JdXhDCv3UWnS7KEESDNr\"]},\"scripts\":[],\"assets\":[],\"errors\":[],\"locale\":\"en\"},\"checksum\":\"09e29928aef18e1cf975789b2f10ac7e8e854f24e9e9628372bc27928873919c\"}",
+                           "updates":  {
+
+                                       },
+                           "calls":  [
+                                         {
+                                             "path":  "",
+                                             "params":  [
+                                                            "dockerfile"
+                                                        ],
+                                             "method":  "setType"
+                                         }
+                                     ]
+                       }
+                   ],
+    "_token":  "51HO00oS5kERf6KMMdpLGdCfJ4iNY9SF1olG6PfH"
+}
