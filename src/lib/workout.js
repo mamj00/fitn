@@ -1,6 +1,6 @@
-import { plans } from "../data/plans";
+﻿import { plans } from "../data/plans";
 
-export const STORAGE_KEY = "fitn-tracker-v3";
+export const STORAGE_KEY = "fitn-tracker-v4";
 
 const PROFILE_MIGRATIONS = {
   pareja: "mujer"
@@ -15,10 +15,19 @@ function normalizeNumber(value, fallback) {
   return Number.isFinite(nextValue) ? nextValue : fallback;
 }
 
+function isUntouchedState(state) {
+  if (!state) {
+    return true;
+  }
+
+  return state.sets.every((set) => !set.completed && !set.reps && !set.rir) && !state.notes;
+}
+
 export function createExerciseConfig(exercise) {
   return {
     reps: exercise.reps,
-    startWeightKg: exercise.startWeightKg
+    startWeightKg: exercise.startWeightKg,
+    enabled: exercise.defaultEnabled ?? true
   };
 }
 
@@ -158,33 +167,37 @@ export function normalizeDataShape(parsed) {
       };
     }
 
-    for (const dayKey of Object.keys(merged.athletes[athleteKey].days)) {
-      for (const exerciseId of Object.keys(merged.athletes[athleteKey].days[dayKey])) {
-        const storedConfig = storedProfile?.exerciseConfigs?.[dayKey]?.[exerciseId];
+    for (const [dayKey, exercises] of Object.entries(plans[athleteKey].days)) {
+      for (const exercise of exercises) {
+        const storedConfig = storedProfile?.exerciseConfigs?.[dayKey]?.[exercise.id];
 
         if (storedConfig) {
-          merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId] = {
-            ...merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId],
-            reps: storedConfig.reps ?? merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].reps,
+          merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id] = {
+            ...merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id],
+            reps: storedConfig.reps ?? merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id].reps,
             startWeightKg: normalizeNumber(
               storedConfig.startWeightKg,
-              merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].startWeightKg
-            )
+              merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id].startWeightKg
+            ),
+            enabled:
+              typeof storedConfig.enabled === "boolean"
+                ? storedConfig.enabled
+                : merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id].enabled
           };
         }
 
-        const storedExercise = migrated.athletes?.[athleteKey]?.days?.[dayKey]?.[exerciseId];
+        const storedExercise = migrated.athletes?.[athleteKey]?.days?.[dayKey]?.[exercise.id];
 
         if (!storedExercise) {
           continue;
         }
 
-        merged.athletes[athleteKey].days[dayKey][exerciseId] = {
-          ...merged.athletes[athleteKey].days[dayKey][exerciseId],
+        merged.athletes[athleteKey].days[dayKey][exercise.id] = {
+          ...merged.athletes[athleteKey].days[dayKey][exercise.id],
           ...storedExercise,
           currentWeightKg: normalizeNumber(
             storedExercise.currentWeightKg,
-            merged.profiles[athleteKey].exerciseConfigs[dayKey][exerciseId].startWeightKg
+            merged.profiles[athleteKey].exerciseConfigs[dayKey][exercise.id].startWeightKg
           )
         };
       }
@@ -212,13 +225,35 @@ export function saveStoredData(data) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
-export function getConfiguredExercises(profileSettings, athleteKey, dayKey) {
+export function getConfiguredExercises(profileSettings, athleteKey, dayKey, options = {}) {
   const baseExercises = plans[athleteKey]?.days?.[dayKey] ?? [];
+  const includeDisabled = Boolean(options.includeDisabled);
 
-  return baseExercises.map((exercise) => ({
+  const mergedExercises = baseExercises.map((exercise) => ({
     ...exercise,
     ...profileSettings?.exerciseConfigs?.[dayKey]?.[exercise.id]
   }));
+
+  return includeDisabled ? mergedExercises : mergedExercises.filter((exercise) => exercise.enabled !== false);
+}
+
+export function syncProfileWithConfig(nextData, athleteKey) {
+  const profile = nextData.profiles[athleteKey];
+
+  for (const [dayKey, exercises] of Object.entries(plans[athleteKey].days)) {
+    for (const exercise of exercises) {
+      const config = profile.exerciseConfigs[dayKey][exercise.id];
+      const state = nextData.athletes[athleteKey].days[dayKey][exercise.id];
+
+      if (isUntouchedState(state)) {
+        nextData.athletes[athleteKey].days[dayKey][exercise.id] = createExerciseState({
+          ...exercise,
+          reps: config.reps,
+          startWeightKg: config.startWeightKg
+        });
+      }
+    }
+  }
 }
 
 export function formatTimestamp(date = new Date()) {
@@ -229,7 +264,7 @@ export function formatTimestamp(date = new Date()) {
 }
 
 export function parseRepsRange(repText) {
-  const normalized = String(repText).replace("–", "-").replace("—", "-");
+  const normalized = String(repText).replace("-", "-").replace("-", "-");
   const matches = normalized.match(/\d+/g)?.map(Number) ?? [];
 
   if (matches.length >= 2) {
@@ -270,14 +305,14 @@ export function getProgressionAdvice(exercise, state) {
       tone: "neutral",
       label: "Completa todas las series",
       nextWeightKg: state.currentWeightKg,
-      reason: "Antes de subir peso, intenta terminar todas las series con técnica limpia."
+      reason: "Antes de subir peso, termina todas las series con tecnica limpia."
     };
   }
 
   if (belowMinRange) {
     return {
       tone: "warning",
-      label: "Baja un escalón",
+      label: "Baja un escalon",
       nextWeightKg: Math.max(0, state.currentWeightKg - exercise.microStepKg),
       reason: "Te quedaste por debajo del rango objetivo en alguna serie."
     };
@@ -288,24 +323,24 @@ export function getProgressionAdvice(exercise, state) {
       tone: "success",
       label: "Puedes subir peso",
       nextWeightKg: state.currentWeightKg + exercise.microStepKg,
-      reason: `Cumpliste el rango alto con margen. Siguiente sesión: +${exercise.microStepKg} kg.`
+      reason: `Cumpliste el rango alto con margen. Siguiente sesion: +${exercise.microStepKg} kg.`
     };
   }
 
   if (avgRir !== null && avgRir < 1) {
     return {
       tone: "danger",
-      label: "Mantén el peso",
+      label: "Manten el peso",
       nextWeightKg: state.currentWeightKg,
-      reason: "El esfuerzo fue demasiado alto. Consolida técnica antes de progresar."
+      reason: "El esfuerzo fue demasiado alto. Consolida tecnica antes de progresar."
     };
   }
 
   return {
     tone: "info",
-    label: "Mantén y consolida",
+    label: "Manten y consolida",
     nextWeightKg: state.currentWeightKg,
-    reason: "Buena sesión. Repite la carga hasta completar todas las series con más control."
+    reason: "Buena sesion. Repite la carga hasta completar todo con mas control."
   };
 }
 
@@ -326,7 +361,7 @@ export function getAthleteInsights(sessions) {
     sessionsLast7Days: recentSessions.length,
     averageEnergy: energyValues.length
       ? (energyValues.reduce((total, value) => total + value, 0) / energyValues.length).toFixed(1)
-      : "—",
+      : "-",
     totalCardio
   };
 }
@@ -349,16 +384,3 @@ export function buildPreviousEntryMap(sessions) {
   return previousEntries;
 }
 
-export function exportPayload(data) {
-  return {
-    version: 3,
-    exportedAt: new Date().toISOString(),
-    data
-  };
-}
-
-export function parseImportedPayload(text) {
-  const parsed = JSON.parse(text);
-  const payload = parsed?.data ?? parsed;
-  return normalizeDataShape(payload);
-}
